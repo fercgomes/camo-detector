@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
+import posthog from "posthog-js";
 
 type Result = {
   is_camouflage: boolean;
@@ -22,6 +23,10 @@ export default function Home() {
     reader.onload = (e) => {
       setImage(e.target?.result as string);
       setResult(null);
+      posthog.capture("image_uploaded", {
+        file_type: file.type,
+        file_size_bytes: file.size,
+      });
     };
     reader.readAsDataURL(file);
   }, []);
@@ -39,6 +44,7 @@ export default function Home() {
   const analyze = async () => {
     if (!image) return;
     setLoading(true);
+    posthog.capture("detection_started");
     try {
       const res = await fetch("/api/detect", {
         method: "POST",
@@ -47,7 +53,13 @@ export default function Home() {
       });
       const data = await res.json();
       setResult(data);
-    } catch {
+      posthog.capture("detection_completed", {
+        is_camouflage: data.is_camouflage,
+        confidence: data.confidence,
+      });
+    } catch (err) {
+      posthog.captureException(err);
+      posthog.capture("detection_failed");
       setResult({
         is_camouflage: false,
         confidence: "low",
@@ -60,6 +72,7 @@ export default function Home() {
   };
 
   const reset = () => {
+    posthog.capture("image_reset");
     setImage(null);
     setResult(null);
   };
